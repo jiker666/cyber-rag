@@ -30,6 +30,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final UserMapper userMapper;
     private final RoleMapper roleMapper;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final com.cyberrag.service.AuditService auditService;
 
     @Override
     public UserVO toVO(User user) {
@@ -100,6 +101,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         user.setStatus(status);
         userMapper.updateById(user);
+        // 审计不含任何密码/凭据, 仅记录目标与状态
+        auditService.record("user_manage", "user", String.valueOf(userId),
+                java.util.Map.of("action", status == 1 ? "enable" : "disable"));
     }
 
     @Override
@@ -113,5 +117,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         user.setPassword(passwordEncoder.encode(newPassword));
         userMapper.updateById(user);
+        auditService.record("user_manage", "user", String.valueOf(userId),
+                java.util.Map.of("action", "reset_password"));
     }
 }

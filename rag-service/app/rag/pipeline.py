@@ -60,6 +60,9 @@ class RagParams:
     rerank_gating: bool | None = None  # False = 关闭门控, 回退固定重排开关(消融)
     dynamic_context: bool | None = None
     use_caches: bool | None = None
+    # ---- CYBERRAG X 增强(Wiki 语义检索 / 图谱扩展; None = 跟随全局配置) ----
+    wiki: bool | None = None
+    graph: bool | None = None
 
 
 @dataclass
@@ -125,7 +128,60 @@ class RagPipeline:
             "rerank_gating": params.rerank_gating if params.rerank_gating is not None else True,
             "dynamic_context": params.dynamic_context if params.dynamic_context is not None else settings.adaptive_enabled,
             "use_caches": params.use_caches if params.use_caches is not None else settings.adaptive_enabled,
+            "wiki": params.wiki if params.wiki is not None else settings.wiki_enabled,
+            "graph": params.graph if params.graph is not None else settings.graph_enabled,
         }
+
+    # ------------------------------------------------------------------
+    # 知识层增强(Wiki 语义检索 + 图谱扩展): 可选路径, 失败整体降级
+    # ------------------------------------------------------------------
+    def _augment_chunks(
+        self,
+        query: str,
+        chunks: list[RetrievedChunk],
+        knowledge_base_ids: list[int],
+        analysis: QueryAnalysis,
+        eff: dict,
+        trace: RagTrace,
+    ) -> list[RetrievedChunk]:
+        """在文档证据之后附加 Wiki 页面与图谱事实证据(统一编号, 支撑 [n] 引用)。"""
+        augmented = list(chunks)
+        if eff["wiki"] and knowledge_base_ids:
+            try:
+                from app.wiki.searcher import get_wiki_searcher
+
+                t0 = time.perf_counter()
+                hits = get_wiki_searcher().search(knowledge_base_ids, query, top_k=2)
+                trace.wiki_ms = int((time.perf_counter() - t0) * 1000)
+                trace.wiki_used = bool(hits)
+                trace.wiki_count = len(hits)
+                for hit in hits:
+                    augmented.append(RetrievedChunk(
+                        content=f"[Wiki 页面: {hit['title']}]\n{hit['snippet']}",
+                        document_id=-int(hit.get("pageId", 0)),
+                        document_name=f"Wiki: {hit['title']}",
+                        knowledge_base_id=int(hit.get("knowledgeBaseId", 0)),
+                        chunk_index=0,
+                        source=f"wiki:{hit['title']}",
+                        page=None,
+                        score=hit.get("score"),
+                        match_type="wiki",
+                        origin="wiki",
+                    ))
+            except Exception as e:
+                logger.warning("Wiki 增强失败(降级跳过): %s", str(e)[:120])
+        if eff["graph"] and knowledge_base_ids and analysis is not None:
+            try:
+                from app.graph.retrieval import graph_expand
+
+                g = graph_expand(knowledge_base_ids, analysis)
+                trace.graph_ms = g.duration_ms
+                trace.graph_used = bool(g.facts)
+                trace.graph_count = len(g.facts)
+                augmented.extend(g.to_chunks(knowledge_base_ids[0]))
+            except Exception as e:
+                logger.warning("图谱增强失败(降级跳过): %s", str(e)[:120])
+        return augmented
 
     # ------------------------------------------------------------------
     # 多跳分解(严格门控: 仅 MULTI_HOP 且复杂度达阈值)
@@ -345,6 +401,13 @@ class RagPipeline:
         trace.context_build_ms = int((time.perf_counter() - context_start) * 1000)
         trace.final_context_count = len(chunks)
 
+        # 6.5 知识层增强(Wiki 页面 + 图谱事实, 附加在文档证据之后; 失败降级)
+        if knowledge_base_ids:
+            chunks = self._augment_chunks(
+                query, chunks, [int(k) for k in knowledge_base_ids], analysis, eff, trace
+            )
+            trace.final_context_count = len(chunks)
+
         # 7. 证据置信度 + 低证据强约束
         confidence = self._confidence(meta, effective_k) if chunks else {
             "retrievalConfidence": 0.0, "level": "insufficient", "label": CONFIDENCE_LABELS["insufficient"],
@@ -459,6 +522,13 @@ class RagPipeline:
             trace.context_tokens = sum(estimate_tokens(c.content) for c in chunks)
         trace.context_build_ms = int((time.perf_counter() - context_start) * 1000)
         trace.final_context_count = len(chunks)
+
+        # 知识层增强(Wiki 页面 + 图谱事实; 失败降级, 不阻塞流式主流程)
+        if knowledge_base_ids:
+            chunks = self._augment_chunks(
+                query, chunks, [int(k) for k in knowledge_base_ids], analysis, eff, trace
+            )
+            trace.final_context_count = len(chunks)
 
         confidence = self._confidence(meta, effective_k) if chunks else {
             "retrievalConfidence": 0.0, "level": "insufficient", "label": CONFIDENCE_LABELS["insufficient"],

@@ -13,6 +13,10 @@ export interface RagConfig {
   historyWindow: number
   /** Adaptive RAG 总开关: 1 开(查询分析+路由+门控+动态上下文) 0 关 */
   adaptiveEnabled: number
+  /** CYBERRAG X: Wiki 语义检索增强(编译产物参与检索) 1 开 0 关 */
+  wikiEnabled: number
+  /** CYBERRAG X: 知识图谱扩展增强(邻域关系事实作为补充证据) 1 开 0 关 */
+  graphEnabled: number
   updatedAt: string
 }
 

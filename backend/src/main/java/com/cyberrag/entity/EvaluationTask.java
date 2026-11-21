@@ -30,6 +30,12 @@ public class EvaluationTask {
     private Integer rerankGating;
     private Integer dynamicContext;
     private Integer useCaches;
+    /** Wiki 语义检索增强: 0关 1开 NULL跟随配置 */
+    private Integer wikiEnabled;
+    /** 知识图谱扩展增强: 0关 1开 NULL跟随配置 */
+    private Integer graphEnabled;
+    /** Agent 多节点工作流: 0关 1开 */
+    private Integer useAgent;
     private Integer total;
     private Integer completed;
     private Integer failed;

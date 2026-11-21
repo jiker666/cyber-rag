@@ -1,22 +1,29 @@
 <template>
   <div class="page">
-    <h2 class="page-title">RAG 实验</h2>
-    <p class="page-subtitle">LLM Only 与 RAG + LLM 对比实验 · Top-K 实验 · Chunk Size 实验 · 支持人工评分与 CSV 导出</p>
+    <div class="page-header">
+      <div>
+        <h2 class="page-title">评测实验室</h2>
+        <p class="page-subtitle">
+          变体对比: Baseline / Adaptive / Wiki+RAG / Wiki+Graph / Full Agentic · Top-K 与消融实验 · 人工评分与 CSV 导出
+        </p>
+      </div>
+    </div>
 
     <!-- 发起实验 -->
     <el-card shadow="never" class="run-card">
       <template #header><span class="card-title">发起评测任务</span></template>
       <el-form :model="runForm" label-width="110px" inline>
         <el-form-item label="任务名称">
-          <el-input v-model="runForm.name" placeholder="如: RAG+GLM-4 基线" style="width: 220px" />
+          <el-input v-model="runForm.name" placeholder="如: 变体D-Full Agentic" style="width: 220px" />
         </el-form-item>
         <el-form-item label="实验模式">
           <el-radio-group v-model="runForm.mode">
             <el-radio-button value="LLM_ONLY">LLM Only(对照)</el-radio-button>
             <el-radio-button value="RAG_LLM">RAG + LLM</el-radio-button>
+            <el-radio-button value="AGENTIC">Full Agentic</el-radio-button>
           </el-radio-group>
         </el-form-item>
-        <el-form-item v-if="runForm.mode === 'RAG_LLM'" label="知识库">
+        <el-form-item v-if="runForm.mode !== 'LLM_ONLY'" label="知识库">
           <el-select v-model="runForm.knowledgeBaseId" placeholder="选择知识库" style="width: 200px">
             <el-option v-for="kb in kbList" :key="kb.id" :label="kb.name" :value="kb.id" />
           </el-select>
@@ -53,6 +60,22 @@
           </el-button>
         </el-form-item>
       </el-form>
+      <!-- CYBERRAG X 变体开关: 变体 B(Wiki+RAG) / C(Wiki+Graph) / D(Full Agentic);
+           AGENTIC 模式下 Agent 编排器内部自行路由, 检索参数不再生效 -->
+      <el-form
+        v-if="runForm.mode !== 'LLM_ONLY'"
+        :model="runForm"
+        label-width="110px"
+        inline
+        class="ablation-form"
+      >
+        <el-form-item label="变体增强">
+          <el-checkbox v-model="runForm.wiki">Wiki 检索(B)</el-checkbox>
+          <el-checkbox v-model="runForm.graph">图谱扩展(C)</el-checkbox>
+          <el-checkbox v-if="runForm.mode === 'RAG_LLM'" v-model="runForm.useAgent">Agent 工作流(D)</el-checkbox>
+          <span class="form-hint">显式传参固定变量: 基线(A)全不勾, B=+Wiki, C=+Wiki+图谱, D=Agent 工作流或切 AGENTIC 模式</span>
+        </el-form-item>
+      </el-form>
       <!-- Adaptive 消融开关(仅 RAG + Adaptive 模式有意义; 不勾选 = 跟随全局配置) -->
       <el-form
         v-if="runForm.mode === 'RAG_LLM' && runForm.adaptive"
@@ -70,8 +93,8 @@
       </el-form>
       <el-alert type="info" :closable="false">
         <template #title>
-          提示: 同一数据集分别以 LLM Only 与 RAG+LLM 运行即可完成实验一; 固定其他参数, 依次设置
-          K=1/3/5/10 运行 RAG 任务即完成 Top-K 实验; Adaptive 消融实验取消勾选对应开关(不勾选即该模块关闭),
+          提示: 变体对比 = 同一数据集依次运行 A(RAG 全不勾)→ B(+Wiki)→ C(+Wiki+图谱)→ D(AGENTIC 模式);
+          固定其他参数依次设置 K=1/3/5/10 即完成 Top-K 实验; Adaptive 消融取消勾选对应开关(不勾选即该模块关闭),
           对比实验请保持"缓存"关闭以测真实延迟。所有指标均来自真实运行结果。
         </template>
       </el-alert>
@@ -97,15 +120,19 @@
         <el-table-column prop="name" label="任务名称" min-width="150" show-overflow-tooltip />
         <el-table-column label="模式" width="110" align="center">
           <template #default="{ row }">
-            <el-tag :type="row.mode === 'RAG_LLM' ? 'success' : 'warning'" size="small">
+            <el-tag v-if="row.mode === 'AGENTIC'" type="warning" size="small" effect="dark">Agentic</el-tag>
+            <el-tag v-else :type="row.mode === 'RAG_LLM' ? 'success' : 'info'" size="small">
               {{ row.mode === 'RAG_LLM' ? 'RAG + LLM' : 'LLM Only' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="参数" width="180" align="center">
+        <el-table-column label="变体/参数" width="230" align="center">
           <template #default="{ row }">
             <span class="mono">K={{ row.topK }}{{ row.chunkSize ? ` · CS=${row.chunkSize}` : '' }}{{ row.retrievalStrategy === 'hybrid' ? ' · 混合' : '' }}{{ row.enableReranker === 1 ? ' · 重排' : '' }}</span>
             <el-tag v-if="row.adaptiveEnabled === 1" type="primary" size="small" effect="plain" style="margin-left: 4px">自适应</el-tag>
+            <el-tag v-if="row.wikiEnabled === 1" class="x-tag wiki" size="small" effect="plain">Wiki</el-tag>
+            <el-tag v-if="row.graphEnabled === 1" class="x-tag" size="small" effect="plain">Graph</el-tag>
+            <el-tag v-if="row.useAgent === 1" class="x-tag agent" size="small" effect="plain">Agent</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="进度" width="110" align="center">
@@ -306,9 +333,9 @@
         <el-table-column prop="name" label="任务" min-width="140" fixed="left" />
         <el-table-column prop="mode" label="模式" width="100" align="center" />
         <el-table-column prop="topK" label="K" width="50" align="center" />
-        <el-table-column label="策略" width="96" align="center">
+        <el-table-column label="策略" width="120" align="center">
           <template #default="{ row }">
-            <span>{{ row.retrievalStrategy === 'hybrid' ? '混合' : '向量' }}{{ row.enableReranker === 1 ? '+重排' : '' }}{{ row.adaptiveEnabled === 1 ? '+自适应' : '' }}</span>
+            <span>{{ variantLabel(row) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="检索命中率" width="100" align="center">
@@ -367,7 +394,7 @@ const running = ref(false)
 
 const runForm = reactive<{
   name: string
-  mode: 'LLM_ONLY' | 'RAG_LLM'
+  mode: 'LLM_ONLY' | 'RAG_LLM' | 'AGENTIC'
   datasetId: number | null
   knowledgeBaseId: number | null
   topK: number
@@ -379,10 +406,15 @@ const runForm = reactive<{
   rerankGating: boolean
   dynamicContext: boolean
   useCaches: boolean
+  wiki: boolean
+  graph: boolean
+  useAgent: boolean
 }>({ name: '', mode: 'RAG_LLM', datasetId: null, knowledgeBaseId: null, topK: 5, temperature: 0.3,
   retrievalStrategy: 'vector', enableReranker: false,
   // 消融默认: 三模块全开, 缓存关闭(E5 对比实验统一 use_caches=false 测真实延迟)
-  adaptive: false, entityBoost: true, rerankGating: true, dynamicContext: true, useCaches: false })
+  adaptive: false, entityBoost: true, rerankGating: true, dynamicContext: true, useCaches: false,
+  // CYBERRAG X 变体默认: 全关(变体 A 基线), 变体实验显式勾选固定变量
+  wiki: false, graph: false, useAgent: false })
 
 const detailVisible = ref(false)
 const detailTitle = ref('')
@@ -430,6 +462,19 @@ function routeDistribution(results: EvalResult[]): string {
   return [...counts.entries()].map(([k, v]) => `${k}×${v}`).join('  ')
 }
 
+/** 对比表策略列: 还原变体组合标签(LLM_ONLY / 向量+重排+自适应 / +Wiki+Graph / Agent) */
+function variantLabel(row: any): string {
+  if (row.mode === 'AGENTIC') return 'Full Agentic'
+  if (row.mode === 'LLM_ONLY') return '纯 LLM'
+  if (row.useAgent === 1) return 'RAG+Agent'
+  let label = row.retrievalStrategy === 'hybrid' ? '混合' : '向量'
+  if (row.enableReranker === 1) label += '+重排'
+  if (row.adaptiveEnabled === 1) label += '+自适应'
+  if (row.wikiEnabled === 1) label += '+Wiki'
+  if (row.graphEnabled === 1) label += '+图谱'
+  return label
+}
+
 async function loadTasks() {
   loadingTasks.value = true
   try {
@@ -450,8 +495,8 @@ async function onRun() {
     ElMessage.warning('请选择数据集')
     return
   }
-  if (runForm.mode === 'RAG_LLM' && !runForm.knowledgeBaseId) {
-    ElMessage.warning('RAG 模式请选择知识库')
+  if (runForm.mode !== 'LLM_ONLY' && !runForm.knowledgeBaseId) {
+    ElMessage.warning('RAG/Agentic 模式请选择知识库')
     return
   }
   running.value = true
@@ -470,6 +515,10 @@ async function onRun() {
       rerankGating: runForm.mode === 'RAG_LLM' && runForm.adaptive ? runForm.rerankGating : undefined,
       dynamicContext: runForm.mode === 'RAG_LLM' && runForm.adaptive ? runForm.dynamicContext : undefined,
       useCaches: runForm.mode === 'RAG_LLM' && runForm.adaptive ? runForm.useCaches : undefined,
+      // CYBERRAG X 变体: RAG/AGENTIC 模式显式传参固定变量(不跟随全局配置)
+      wiki: runForm.mode !== 'LLM_ONLY' ? runForm.wiki : undefined,
+      graph: runForm.mode !== 'LLM_ONLY' ? runForm.graph : undefined,
+      useAgent: runForm.mode === 'RAG_LLM' ? runForm.useAgent : undefined,
     })
     ElMessage.success('任务已创建, 正在后台运行')
     loadTasks()
@@ -613,5 +662,21 @@ onMounted(async () => {
 .skip-mark {
   color: var(--text-secondary);
   font-size: 11.5px;
+}
+/* CYBERRAG X 变体标签配色: Wiki=紫(AI 编译产物), Graph=青, Agent=紫底强调 */
+.x-tag {
+  margin-left: 4px;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-color: transparent;
+}
+.x-tag.wiki {
+  color: var(--ai-strong);
+  background: var(--ai-soft);
+}
+.x-tag.agent {
+  color: #faf9f5;
+  background: var(--ai);
+  border-color: transparent;
 }
 </style>

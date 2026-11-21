@@ -18,7 +18,7 @@
     </div>
 
     <el-card shadow="never">
-      <el-table :data="records" v-loading="loading">
+      <el-table :data="records" v-loading="loading" height="100%" class="panel-card table-card">
         <el-table-column prop="name" label="文档名称" min-width="240" show-overflow-tooltip />
         <el-table-column label="知识库" width="165" show-overflow-tooltip>
           <template #default="{ row }">{{ kbMap[row.knowledgeBaseId] || row.knowledgeBaseId }}</template>
@@ -236,5 +236,28 @@ onUnmounted(() => {
   margin-top: 14px;
   display: flex;
   justify-content: flex-end;
+}
+
+/* 工作台撑满: 卡片拉伸, 表格内部滚动 */
+.page > .el-card {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.page > .el-card :deep(.el-card__body) {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.table-card {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.toolbar,
+.page-head,
+.pager {
+  flex: 0 0 auto;
 }
 </style>

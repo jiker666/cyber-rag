@@ -37,6 +37,9 @@ app:
   rag:
     service-url: ${RAG_SERVICE_URL:http://127.0.0.1:8000}
     internal-token: ${RAG_INTERNAL_TOKEN:}
+  wiki:
+    auto-compile: ${WIKI_AUTO_COMPILE:true}
+    compile-use-llm: ${WIKI_COMPILE_USE_LLM:true}
   upload:
     dir: ${UPLOAD_DIR:./data/uploads}
     max-size-mb: ${MAX_FILE_SIZE_MB:20}

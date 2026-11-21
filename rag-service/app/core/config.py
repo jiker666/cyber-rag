@@ -86,6 +86,22 @@ class Settings(BaseSettings):
     child_chunk_size: int = 320
     child_chunk_overlap: int = 60
 
+    # ---- CYBERRAG X: 知识层增强 ----
+    # Java 后端内部 API(rag-service 反查图谱/Wiki; 为空则图增强降级)
+    java_internal_url: str = ""
+    # Wiki 语义检索增强总开关(请求级 wiki 参数可覆盖)
+    wiki_enabled: bool = False
+    # 知识图谱扩展增强总开关(请求级 graph 参数可覆盖)
+    graph_enabled: bool = False
+    # 知识编译: LLM 结构化抽取开关(关闭则纯规则编译)
+    wiki_compile_llm: bool = True
+    # 知识编译: 单文档参与抽取的 Chunk 上限
+    wiki_compile_max_chunks: int = 40
+    # Agent 工作流: 快速路径复杂度阈值(低于则跳过 planner/graph 等节点)
+    agent_fast_path_complexity: float = 3.5
+    # Agent 工作流: 最大执行步数
+    agent_max_steps: int = 24
+
     # 上传
     upload_dir: str = str(BASE_DIR / "data" / "uploads")
     max_file_size_mb: int = 20

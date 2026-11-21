@@ -50,6 +50,14 @@
               <el-switch v-model="adaptiveEnabled" />
               <span class="hint">安全实体查询分析 + 四路径自适应路由 + 置信度门控重排 + 动态上下文预算</span>
             </el-form-item>
+            <el-form-item label="Wiki 检索增强">
+              <el-switch v-model="wikiEnabled" />
+              <span class="hint">LLM 编译的 Wiki 知识页参与语义检索(需先在 Wiki 工作台编译)</span>
+            </el-form-item>
+            <el-form-item label="知识图谱增强">
+              <el-switch v-model="graphEnabled" />
+              <span class="hint">命中实体的图谱邻域关系事实作为补充证据</span>
+            </el-form-item>
             <el-form-item>
               <el-button type="primary" :loading="saving" @click="onSave">保存配置</el-button>
               <el-button @click="load">重置</el-button>
@@ -116,6 +124,20 @@ const adaptiveEnabled = computed({
   get: () => config.value?.adaptiveEnabled === 1,
   set: (v: boolean) => {
     if (config.value) config.value.adaptiveEnabled = v ? 1 : 0
+  },
+})
+
+const wikiEnabled = computed({
+  get: () => config.value?.wikiEnabled === 1,
+  set: (v: boolean) => {
+    if (config.value) config.value.wikiEnabled = v ? 1 : 0
+  },
+})
+
+const graphEnabled = computed({
+  get: () => config.value?.graphEnabled === 1,
+  set: (v: boolean) => {
+    if (config.value) config.value.graphEnabled = v ? 1 : 0
   },
 })
 

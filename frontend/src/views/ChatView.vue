@@ -81,7 +81,7 @@
         <div v-for="msg in messages" :key="msg.id" class="msg-row" :class="msg.role">
           <div class="avatar">
             <el-icon v-if="msg.role === 'user'" :size="18"><User /></el-icon>
-            <el-icon v-else :size="20" color="#d97757"><Shield /></el-icon>
+            <el-icon v-else :size="18" color="#faf9f5"><Lock /></el-icon>
           </div>
           <div class="bubble">
             <MarkdownView class="chat-text" :source="msg.content" />
@@ -107,7 +107,7 @@
         </div>
 
         <div v-if="asking" class="msg-row assistant">
-          <div class="avatar"><el-icon :size="20" color="#d97757"><Shield /></el-icon></div>
+          <div class="avatar"><el-icon :size="18" color="#faf9f5"><Lock /></el-icon></div>
           <div class="bubble">
             <!-- 阶段提示: 正在检索 → 正在组织证据 → 正在生成 -->
             <div v-if="!streamContent" class="typing">
@@ -139,6 +139,13 @@
             <el-input-number v-model="topK" :min="1" :max="20" size="small" style="width: 90px" />
             <span class="param-label">Temperature</span>
             <el-input-number v-model="temperature" :min="0" :max="1" :step="0.1" size="small" style="width: 100px" />
+            <el-divider direction="vertical" />
+            <el-tooltip content="Wiki 知识页面参与语义检索(编译产物作为补充证据)" placement="top">
+              <el-checkbox v-model="wikiEnabled" size="small">Wiki 增强</el-checkbox>
+            </el-tooltip>
+            <el-tooltip content="图谱邻域扩展: 命中实体补充关系事实作为证据" placement="top">
+              <el-checkbox v-model="graphEnabled" size="small">图谱增强</el-checkbox>
+            </el-tooltip>
           </div>
           <!-- 流式进行中: 发送按钮切换为停止(abort 当次 fetch, 已生成部分保留) -->
           <el-button
@@ -190,6 +197,9 @@ const question = ref('')
 const asking = ref(false)
 const topK = ref(5)
 const temperature = ref(0.3)
+/** CYBERRAG X: Wiki/图谱增强开关(不传则回落 rag_config 全局配置, 显式传值优先生效) */
+const wikiEnabled = ref(false)
+const graphEnabled = ref(false)
 const scrollRef = ref<HTMLDivElement>()
 
 /** 流式状态: 阶段提示 + 已生成的增量文本 */
@@ -300,6 +310,8 @@ async function onAsk() {
       knowledgeBaseId: knowledgeBaseId.value,
       topK: topK.value,
       temperature: temperature.value,
+      wiki: wikiEnabled.value,
+      graph: graphEnabled.value,
     },
     {
       onStart: (e) => {
@@ -432,6 +444,7 @@ onMounted(async () => {
   gap: 14px;
   height: 100%;
   padding: 14px;
+  min-width: 0;
 }
 .sessions {
   width: 260px;
@@ -502,6 +515,7 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-width: 0;
 }
 .chat-toolbar {
   display: flex;
@@ -576,7 +590,7 @@ onMounted(async () => {
   width: 34px;
   height: 34px;
   border-radius: 50%;
-  background: var(--bg-card);
+  background: var(--bg-panel);
   border: 1px solid var(--border-color);
   display: flex;
   align-items: center;
@@ -585,13 +599,18 @@ onMounted(async () => {
   color: var(--text-secondary);
 }
 .msg-row.user .avatar {
-  background: #141413;
-  border-color: #141413;
+  background: #302d26;
+  border-color: #302d26;
   color: #f5f4ee;
+}
+.msg-row.assistant .avatar {
+  background: linear-gradient(135deg, #d97757, #c0563b);
+  border: none;
+  box-shadow: 0 2px 8px rgba(217, 119, 87, 0.3);
 }
 .bubble {
   max-width: 76%;
-  border-radius: 14px;
+  border-radius: 16px;
   padding: 12px 16px;
 }
 /* 助手: 无气泡裸排(Claude 风格) */
@@ -673,12 +692,15 @@ onMounted(async () => {
   padding: 12px 16px 14px;
 }
 .chat-input :deep(.el-textarea__inner) {
-  background: #fcfcf9;
-  border-radius: 12px;
+  background: var(--bg-base);
+  border: 1px solid var(--border-color);
+  border-radius: 13px;
   box-shadow: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
 }
 .chat-input :deep(.el-textarea__inner:focus) {
-  box-shadow: 0 0 0 2px rgba(217, 119, 87, 0.25);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(217, 119, 87, 0.14);
 }
 .input-footer {
   display: flex;
@@ -698,5 +720,58 @@ onMounted(async () => {
 .send-btn {
   min-width: 110px;
   border-radius: 18px;
+}
+
+@media (max-width: 760px) {
+  .chat-page {
+    height: auto;
+    min-height: 100%;
+    flex-direction: column;
+    padding: 10px;
+  }
+  .sessions {
+    width: 100%;
+    max-height: 190px;
+    flex: 0 0 auto;
+  }
+  .session-list {
+    max-height: 130px;
+  }
+  .chat-main {
+    min-height: 620px;
+  }
+  .chat-toolbar {
+    padding: 10px 12px;
+  }
+  .kb-select {
+    min-width: 0;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .toolbar-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+  .chat-body {
+    padding: 18px 14px;
+  }
+  .bubble,
+  .msg-row.assistant .bubble {
+    max-width: calc(100vw - 82px);
+  }
+  .chat-input {
+    padding: 10px 12px 12px;
+  }
+  .input-footer {
+    align-items: flex-end;
+    gap: 10px;
+  }
+  .params {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+  .send-btn {
+    min-width: 92px;
+  }
 }
 </style>

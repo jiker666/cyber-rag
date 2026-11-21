@@ -20,8 +20,9 @@ function render() {
     chart = echarts.init(chartRef.value)
     chart.setOption({
       backgroundColor: 'transparent',
-      textStyle: { fontFamily: 'Georgia, PingFang SC, sans-serif' },
-      color: ['#d97757', '#c08a1e', '#7c9a6d', '#a98467', '#c0432f', '#8b7e74'],
+      animation: false,
+      textStyle: { fontFamily: 'Inter, PingFang SC, Microsoft YaHei, sans-serif', color: '#6f6c5e' },
+      color: ['#c96442', '#d4a27f', '#788c5d', '#c08a1e', '#7e93a8', '#b07c1a', '#955a30'],
       ...props.option,
     })
   } else {

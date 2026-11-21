@@ -48,6 +48,7 @@ class RetrievedChunk:
     parent_chunk_id: int | None = None  # 小到大: 父块编号(父块入库时写入子块元数据)
     parent_text: str | None = None  # 小到大: 父块全文(入库时写入子块元数据, 不序列化)
     rrf_score: float | None = None  # 混合融合分(调试/实验用)
+    origin: str = "chunk"  # 证据来源层: chunk(文档分块) | wiki(知识页面) | graph(图谱关系事实)
 
     def to_dict(self) -> dict:
         return {
@@ -63,6 +64,7 @@ class RetrievedChunk:
             "matchType": self.match_type,
             "entityMatched": self.entity_matched,
             "parentChunkId": self.parent_chunk_id,
+            "origin": self.origin,
         }
 
 

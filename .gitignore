@@ -2,6 +2,8 @@
 .env
 .env.local
 *.env.local
+.admin_token
+kb_result.txt
 
 # Python
 rag-service/.venv/

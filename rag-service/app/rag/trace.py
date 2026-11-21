@@ -41,6 +41,13 @@ class RagTrace:
         # 置信度
         self.retrieval_confidence: float | None = None
         self.confidence_level = ""
+        # Wiki / 图谱增强(CYBERRAG X)
+        self.wiki_used = False
+        self.wiki_count = 0
+        self.wiki_ms = 0
+        self.graph_used = False
+        self.graph_count = 0
+        self.graph_ms = 0
 
     @contextmanager
     def stage(self, attr: str):
@@ -78,4 +85,10 @@ class RagTrace:
             "droppedChunks": self.dropped_chunks,
             "retrievalConfidence": self.retrieval_confidence,
             "confidenceLevel": self.confidence_level,
+            "wikiUsed": self.wiki_used,
+            "wikiCount": self.wiki_count,
+            "wikiMs": self.wiki_ms,
+            "graphUsed": self.graph_used,
+            "graphCount": self.graph_count,
+            "graphMs": self.graph_ms,
         }

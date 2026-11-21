@@ -125,6 +125,8 @@ CREATE TABLE IF NOT EXISTS `rag_config` (
     `retrieval_strategy` VARCHAR(16) DEFAULT 'vector',
     `history_window` INT DEFAULT 6,
     `adaptive_enabled` TINYINT DEFAULT 0,
+    `wiki_enabled` TINYINT DEFAULT 0,
+    `graph_enabled` TINYINT DEFAULT 0,
     `updated_by` BIGINT,
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -171,6 +173,9 @@ CREATE TABLE IF NOT EXISTS `evaluation_task` (
     `rerank_gating` TINYINT DEFAULT NULL,
     `dynamic_context` TINYINT DEFAULT NULL,
     `use_caches` TINYINT DEFAULT NULL,
+    `wiki_enabled` TINYINT DEFAULT NULL,
+    `graph_enabled` TINYINT DEFAULT NULL,
+    `use_agent` TINYINT DEFAULT NULL,
     `total` INT DEFAULT 0,
     `completed` INT DEFAULT 0,
     `failed` INT DEFAULT 0,
@@ -217,4 +222,156 @@ CREATE TABLE IF NOT EXISTS `evaluation_result` (
     `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
     `deleted` TINYINT DEFAULT 0
+);
+
+-- =====================================================================
+-- CYBERRAG X: Wiki / Graph / Agent / Audit(与 sql/init.sql 字段一致, JSON→TEXT)
+-- =====================================================================
+
+CREATE TABLE IF NOT EXISTS `wiki_page` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `knowledge_base_id` BIGINT NOT NULL,
+    `title` VARCHAR(200) NOT NULL,
+    `page_type` VARCHAR(32) DEFAULT 'concept',
+    `summary` VARCHAR(600),
+    `content_md` TEXT,
+    `status` VARCHAR(20) DEFAULT 'DRAFT',
+    `tags` TEXT,
+    `entity_refs` TEXT,
+    `linked_page_ids` TEXT,
+    `version` INT DEFAULT 1,
+    `compile_task_id` BIGINT,
+    `generated_by` VARCHAR(16) DEFAULT 'llm',
+    `source_count` INT DEFAULT 0,
+    `created_by` BIGINT,
+    `reviewed_by` BIGINT,
+    `reviewed_at` DATETIME,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `deleted` TINYINT DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS `uk_wiki_kb_title` ON `wiki_page` (`knowledge_base_id`, `title`);
+
+CREATE TABLE IF NOT EXISTS `wiki_page_version` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `page_id` BIGINT NOT NULL,
+    `version` INT NOT NULL,
+    `title` VARCHAR(200) NOT NULL,
+    `summary` VARCHAR(600),
+    `content_md` TEXT,
+    `change_summary` VARCHAR(600),
+    `sources_snapshot` TEXT,
+    `created_by` BIGINT,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS `wiki_source_ref` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `page_id` BIGINT NOT NULL,
+    `version_id` BIGINT,
+    `document_id` BIGINT NOT NULL,
+    `chunk_index` INT DEFAULT 0,
+    `page_no` INT,
+    `evidence_text` TEXT,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS `graph_entity` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `knowledge_base_id` BIGINT NOT NULL,
+    `entity_type` VARCHAR(32) NOT NULL,
+    `name` VARCHAR(255) NOT NULL,
+    `normalized_name` VARCHAR(255) NOT NULL,
+    `description` VARCHAR(600),
+    `aliases` TEXT,
+    `mention_count` INT DEFAULT 1,
+    `avg_confidence` DECIMAL(4,3) DEFAULT 0.800,
+    `review_status` VARCHAR(16) DEFAULT 'PENDING',
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `deleted` TINYINT DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS `graph_relation` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `knowledge_base_id` BIGINT NOT NULL,
+    `source_entity_id` BIGINT NOT NULL,
+    `target_entity_id` BIGINT NOT NULL,
+    `relation_type` VARCHAR(48) NOT NULL,
+    `evidence_document_id` BIGINT NOT NULL,
+    `evidence_chunk_index` INT DEFAULT 0,
+    `evidence_text` TEXT,
+    `extraction_method` VARCHAR(16) DEFAULT 'rule',
+    `confidence` DECIMAL(4,3) DEFAULT 0.800,
+    `reviewed` TINYINT DEFAULT 0,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `deleted` TINYINT DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS `wiki_compile_task` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `knowledge_base_id` BIGINT NOT NULL,
+    `document_id` BIGINT NOT NULL,
+    `status` VARCHAR(20) DEFAULT 'PENDING',
+    `pages_created` INT DEFAULT 0,
+    `pages_updated` INT DEFAULT 0,
+    `entities_created` INT DEFAULT 0,
+    `relations_created` INT DEFAULT 0,
+    `conflicts` TEXT,
+    `result` TEXT,
+    `error_msg` VARCHAR(1000),
+    `started_at` DATETIME,
+    `finished_at` DATETIME,
+    `created_by` BIGINT,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `deleted` TINYINT DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS `agent_task` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `task_uuid` VARCHAR(36) NOT NULL,
+    `user_id` BIGINT NOT NULL,
+    `conversation_id` BIGINT,
+    `knowledge_base_id` BIGINT,
+    `question` TEXT NOT NULL,
+    `mode` VARCHAR(16) DEFAULT 'agentic',
+    `plan` TEXT,
+    `status` VARCHAR(20) DEFAULT 'RUNNING',
+    `nodes_executed` TEXT,
+    `result` TEXT,
+    `error_msg` VARCHAR(1000),
+    `total_ms` INT DEFAULT 0,
+    `cancel_requested` TINYINT DEFAULT 0,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+    `deleted` TINYINT DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS `uk_agent_uuid` ON `agent_task` (`task_uuid`);
+
+CREATE TABLE IF NOT EXISTS `agent_task_event` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `task_uuid` VARCHAR(36) NOT NULL,
+    `seq` INT NOT NULL,
+    `node_name` VARCHAR(48),
+    `event_type` VARCHAR(32) NOT NULL,
+    `status` VARCHAR(16),
+    `summary` VARCHAR(600),
+    `data` TEXT,
+    `duration_ms` INT,
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS `audit_log` (
+    `id` BIGINT AUTO_INCREMENT PRIMARY KEY,
+    `user_id` BIGINT,
+    `username` VARCHAR(50),
+    `action` VARCHAR(48) NOT NULL,
+    `target_type` VARCHAR(32),
+    `target_id` VARCHAR(64),
+    `detail` TEXT,
+    `request_id` VARCHAR(64),
+    `ip` VARCHAR(64),
+    `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP
 );

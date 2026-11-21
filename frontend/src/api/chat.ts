@@ -16,6 +16,8 @@ export interface SourceItem {
   entityMatched: boolean
   /** 小到大检索的父块 ID(子块命中后返回父块上下文) */
   parentChunkId: number | null
+  /** CYBERRAG X 命中来源通道: chunk(文档块) / wiki(Wiki 页面) / graph(图谱证据) */
+  origin?: 'chunk' | 'wiki' | 'graph'
 }
 
 /** 单次问答的性能与决策轨迹(字段与 rag-service RagTrace.to_dict 一一对应) */
@@ -103,6 +105,10 @@ export interface AskPayload {
   topK?: number
   temperature?: number
   enableReranker?: boolean
+  /** CYBERRAG X: Wiki 语义检索增强(不传则用 rag_config 全局配置) */
+  wiki?: boolean
+  /** CYBERRAG X: 知识图谱扩展增强(不传则用 rag_config 全局配置) */
+  graph?: boolean
 }
 
 export interface AskResult {

@@ -64,6 +64,8 @@ services:
       RETRIEVAL_CACHE_SIZE: ${RETRIEVAL_CACHE_SIZE:-256}
       WARMUP_ENABLED: ${WARMUP_ENABLED:-true}
       MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-20}
+      # CYBERRAG X: 图谱邻域/Wiki 反查走 Java 内部 API(容器网络)
+      JAVA_INTERNAL_URL: http://backend:8080
       # 国内网络可设 HF_ENDPOINT=https://hf-mirror.com 加速模型下载
       HF_ENDPOINT: ${HF_ENDPOINT:-}
       CHROMA_PERSIST_DIR: /app/data/chroma
@@ -95,9 +97,14 @@ services:
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER:-cyberrag}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:-cyberrag_pass}
       APP_JWT_SECRET: ${JWT_SECRET:-please-change-this-jwt-secret-min-32-bytes!!}
-      APP_RAG_BASE_URL: http://rag:8000
+      # app.rag.service-url 的环境变量名(Relaxed Binding: RAG_SERVICE_URL)
+      RAG_SERVICE_URL: http://rag:8000
+      RAG_INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-change-me-internal-token}
       APP_RAG_INTERNAL_TOKEN: ${RAG_INTERNAL_TOKEN:-change-me-internal-token}
       APP_UPLOAD_MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-20}
+      # CYBERRAG X: 自动 Wiki 编译(上传完成 → LLM 抽取 → 页面/图谱)
+      WIKI_AUTO_COMPILE: ${WIKI_AUTO_COMPILE:-true}
+      WIKI_COMPILE_USE_LLM: ${WIKI_COMPILE_USE_LLM:-true}
     volumes:
       - uploads-data:/app/uploads
     ports:

@@ -35,6 +35,13 @@ public class StatsServiceImpl implements StatsService {
     private final QaRecordMapper qaRecordMapper;
     private final UserMapper userMapper;
     private final ConversationMapper conversationMapper;
+    private final com.cyberrag.mapper.WikiPageMapper wikiPageMapper;
+    private final com.cyberrag.mapper.WikiCompileTaskMapper wikiTaskMapper;
+    private final com.cyberrag.mapper.GraphEntityMapper graphEntityMapper;
+    private final com.cyberrag.mapper.GraphRelationMapper graphRelationMapper;
+    private final com.cyberrag.mapper.AgentTaskMapper agentTaskMapper;
+    private final com.cyberrag.mapper.EvaluationTaskMapper evalTaskMapper;
+    private final com.cyberrag.integration.RagServiceClient ragClient;
 
     @Override
     public Map<String, Object> overview() {
@@ -144,5 +151,68 @@ public class StatsServiceImpl implements StatsService {
             item.put("createdAt", r.getCreatedAt().toString());
             return item;
         }).toList();
+    }
+
+    // ------------------------------------------------------------------
+    // CYBERRAG X 扩展
+    // ------------------------------------------------------------------
+
+    @Override
+    public Map<String, Object> xOverview() {
+        Map<String, Object> data = new HashMap<>();
+        data.put("wikiPageCount", wikiPageMapper.selectCount(null));
+        data.put("wikiNeedsReviewCount", wikiPageMapper.selectCount(
+                new LambdaQueryWrapper<com.cyberrag.entity.WikiPage>()
+                        .eq(com.cyberrag.entity.WikiPage::getStatus, "NEEDS_REVIEW")));
+        data.put("wikiConflictCount", wikiPageMapper.selectCount(
+                new LambdaQueryWrapper<com.cyberrag.entity.WikiPage>()
+                        .eq(com.cyberrag.entity.WikiPage::getStatus, "CONFLICT")));
+        data.put("graphEntityCount", graphEntityMapper.selectCount(null));
+        data.put("graphRelationCount", graphRelationMapper.selectCount(null));
+        data.put("agentTaskCount", agentTaskMapper.selectCount(null));
+        data.put("agentRunningCount", agentTaskMapper.selectCount(
+                new LambdaQueryWrapper<com.cyberrag.entity.AgentTask>()
+                        .eq(com.cyberrag.entity.AgentTask::getStatus, "RUNNING")));
+        data.put("evalTaskCount", evalTaskMapper.selectCount(null));
+        data.put("compileTaskCount", wikiTaskMapper.selectCount(null));
+        data.put("aiServiceUp", ragClient.health());
+        return data;
+    }
+
+    @Override
+    public List<Map<String, Object>> activity(int limit) {
+        // 平台活动流: Wiki 编译 + Agent 研究任务混合时间线(近者优先)
+        List<Map<String, Object>> events = new ArrayList<>();
+        wikiTaskMapper.selectList(new LambdaQueryWrapper<com.cyberrag.entity.WikiCompileTask>()
+                        .orderByDesc(com.cyberrag.entity.WikiCompileTask::getId)
+                        .last("LIMIT " + Math.max(1, Math.min(limit, 50))))
+                .forEach(t -> {
+                    Map<String, Object> item = new HashMap<>();
+                    item.put("type", "wiki_compile");
+                    item.put("id", t.getId());
+                    item.put("kbId", t.getKnowledgeBaseId());
+                    item.put("status", t.getStatus());
+                    item.put("summary", "文档 #" + t.getDocumentId() + " 编译: 新建 "
+                            + t.getPagesCreated() + " 页 / 更新 " + t.getPagesUpdated() + " 页");
+                    item.put("createdAt", t.getCreatedAt() == null ? null : t.getCreatedAt().toString());
+                    events.add(item);
+                });
+        agentTaskMapper.selectList(new LambdaQueryWrapper<com.cyberrag.entity.AgentTask>()
+                        .orderByDesc(com.cyberrag.entity.AgentTask::getId)
+                        .last("LIMIT " + Math.max(1, Math.min(limit, 50))))
+                .forEach(t -> {
+                    Map<String, Object> item = new HashMap<>();
+                    item.put("type", "agent_run");
+                    item.put("id", t.getId());
+                    item.put("kbId", t.getKnowledgeBaseId());
+                    item.put("status", t.getStatus());
+                    item.put("summary", "研究任务: "
+                            + (t.getQuestion() == null ? "" : t.getQuestion().substring(0,
+                            Math.min(60, t.getQuestion().length()))));
+                    item.put("createdAt", t.getCreatedAt() == null ? null : t.getCreatedAt().toString());
+                    events.add(item);
+                });
+        events.sort((a, b) -> String.valueOf(b.get("createdAt")).compareTo(String.valueOf(a.get("createdAt"))));
+        return events.stream().limit(Math.max(1, Math.min(limit, 50))).toList();
     }
 }

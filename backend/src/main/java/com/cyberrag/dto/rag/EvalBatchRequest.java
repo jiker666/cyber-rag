@@ -28,6 +28,10 @@ public class EvalBatchRequest {
         private Boolean rerankGating;
         private Boolean dynamicContext;
         private Boolean useCaches;
+        // ---- CYBERRAG X 变体实验开关 ----
+        private Boolean wiki;
+        private Boolean graph;
+        private Boolean useAgent;
     }
 
     @Data

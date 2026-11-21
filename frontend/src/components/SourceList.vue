@@ -9,6 +9,8 @@
         <template #title>
           <div class="source-title">
             <el-tag size="small" type="info" class="index-tag" effect="dark">[{{ i + 1 }}]</el-tag>
+            <span v-if="s.origin === 'wiki'" class="ai-mark">WIKI</span>
+            <span v-else-if="s.origin === 'graph'" class="cyan-mark">GRAPH</span>
             <span class="doc-name">{{ s.documentName }}</span>
             <span v-if="s.page" class="page">第 {{ s.page }} 页</span>
             <el-tag v-if="s.score != null" size="small" :type="scoreType(s.score)" class="score-tag">
@@ -88,7 +90,7 @@ function scoreType(score: number): 'success' | 'warning' | 'danger' {
 .source-content {
   font-size: 13px;
   line-height: 1.7;
-  color: #3d3d3a;
+  color: var(--text-primary);
   background: var(--bg-base);
   border: 1px solid var(--border-color);
   border-radius: 8px;

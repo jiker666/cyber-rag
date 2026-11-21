@@ -148,6 +148,34 @@ class ChromaStore:
             {"content": doc, "metadata": meta or {}} for doc, meta in zip(docs, metas)
         ]
 
+    def get_by_document(self, knowledge_base_id: int, document_id: int) -> list[dict]:
+        """读取单个文档的全部 Chunk(供知识编译读取原始分块), 按 chunk_index 排序。"""
+        collection = self._get_collection(knowledge_base_id)
+        if collection.count() == 0:
+            return []
+        data = collection.get(where={"document_id": int(document_id)},
+                              include=["documents", "metadatas"])
+        docs = data.get("documents") or []
+        metas = data.get("metadatas") or []
+        items = [
+            {"content": doc, "metadata": meta or {}} for doc, meta in zip(docs, metas)
+        ]
+        items.sort(key=lambda x: int(x["metadata"].get("chunk_index", 0)))
+        return items
+
+    def delete_where(self, collection: str, where: dict) -> int:
+        """按条件删除任意命名集合的记录, 返回删除前的数量(0 表示集合不存在或为空)。"""
+        try:
+            col = self.client.get_or_create_collection(
+                name=collection, metadata={"hnsw:space": "cosine"}
+            )
+            count = col.count()
+            if count:
+                col.delete(where=where)
+            return count
+        except Exception:
+            return 0
+
     def count(self, knowledge_base_id: int) -> int:
         try:
             return self._get_collection(knowledge_base_id).count()

@@ -10,6 +10,7 @@ import com.cyberrag.entity.KnowledgeBase;
 import com.cyberrag.integration.RagServiceClient;
 import com.cyberrag.mapper.KnowledgeBaseMapper;
 import com.cyberrag.security.AuthContext;
+import com.cyberrag.service.AuditService;
 import com.cyberrag.service.KnowledgeBaseService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,7 @@ public class KnowledgeBaseServiceImpl extends ServiceImpl<KnowledgeBaseMapper, K
 
     private final KnowledgeBaseMapper kbMapper;
     private final RagServiceClient ragClient;
+    private final AuditService auditService;
 
     @Override
     public KnowledgeBase create(KbUpsertRequest request) {
@@ -48,6 +50,8 @@ public class KnowledgeBaseServiceImpl extends ServiceImpl<KnowledgeBaseMapper, K
         kb.setStatus(request.getStatus() != null ? request.getStatus() : 1);
         kb.setCreatedBy(AuthContext.getUserId());
         kbMapper.insert(kb);
+        auditService.record("kb_create", "kb", String.valueOf(kb.getId()),
+                Map.of("name", kb.getName(), "category", String.valueOf(kb.getCategory())));
         log.info("创建知识库: id={}, name={}", kb.getId(), kb.getName());
         return kb;
     }
@@ -80,6 +84,7 @@ public class KnowledgeBaseServiceImpl extends ServiceImpl<KnowledgeBaseMapper, K
         }
         kbMapper.deleteById(id);
         ragClient.deleteCollection(id); // 同步清理向量集合(忽略不存在)
+        auditService.record("kb_delete", "kb", String.valueOf(id), Map.of("name", kb.getName()));
         log.info("删除知识库: id={}", id);
     }
 

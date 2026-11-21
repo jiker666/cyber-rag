@@ -31,6 +31,11 @@ public class ChatRequest {
     private Boolean rerankGating;
     private Boolean dynamicContext;
     private Boolean useCaches;
+    // ---- CYBERRAG X 增强(null = 跟随全局配置) ----
+    /** Wiki 语义检索增强 */
+    private Boolean wiki;
+    /** 知识图谱扩展增强 */
+    private Boolean graph;
 
     @Data
     @NoArgsConstructor

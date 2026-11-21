@@ -26,6 +26,7 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.util.DefaultUriBuilderFactory;
 
 import java.io.File;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -234,6 +235,119 @@ public class RagServiceClient {
     public EvalBatchResponse evaluationBatch(EvalBatchRequest request) {
         Map<String, Object> body = doRequest("/api/evaluation/batch", HttpMethod.POST, request, null);
         return parse(body, EvalBatchResponse.class);
+    }
+
+    // ------------------------------------------------------------------
+    // CYBERRAG X: Wiki 知识编译
+    // ------------------------------------------------------------------
+
+    /**
+     * 知识编译: 文档分块 → 抽取 → 页面生成/更新(同步长任务, 读超时不设上限)。
+     * 返回编译产物原始结构(pages/entities/relations/统计), 由调用方持久化。
+     */
+    @SuppressWarnings("unchecked")
+    public Map<String, Object> wikiCompile(long knowledgeBaseId, long documentId,
+                                           String documentName,
+                                           List<Map<String, Object>> existingPages, boolean useLlm) {
+        Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("knowledgeBaseId", knowledgeBaseId);
+        payload.put("documentId", documentId);
+        payload.put("documentName", documentName);
+        payload.put("existingPages", existingPages == null ? List.of() : existingPages);
+        payload.put("useLlm", useLlm);
+        Map<String, Object> body = doRequest("/api/wiki/compile", HttpMethod.POST, payload, null);
+        return (Map<String, Object>) body.get("data");
+    }
+
+    /** Wiki 页面向量索引维护(页面落库后调用, 幂等)。 */
+    public void wikiIndex(long knowledgeBaseId, long pageId, String title,
+                          String summary, String contentMd) {
+        Map<String, Object> payload = Map.of(
+                "knowledgeBaseId", knowledgeBaseId,
+                "pageId", pageId,
+                "title", title,
+                "summary", summary == null ? "" : summary,
+                "contentMd", contentMd == null ? "" : contentMd);
+        doRequest("/api/wiki/index", HttpMethod.POST, payload, null);
+    }
+
+    /** Wiki 页面索引删除。 */
+    public void wikiRemove(long knowledgeBaseId, long pageId) {
+        Map<String, Object> payload = Map.of(
+                "knowledgeBaseId", knowledgeBaseId, "pageId", pageId);
+        doRequest("/api/wiki/remove", HttpMethod.POST, payload, null);
+    }
+
+    /** Wiki 语义检索。 */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> wikiSearch(List<Long> knowledgeBaseIds, String query, int topK) {
+        Map<String, Object> payload = Map.of(
+                "knowledgeBaseIds", knowledgeBaseIds,
+                "query", query,
+                "topK", Math.max(1, Math.min(topK, 10)));
+        Map<String, Object> body = doRequest("/api/wiki/search", HttpMethod.POST, payload, null);
+        Map<String, Object> data = (Map<String, Object>) body.get("data");
+        return data == null ? List.of() : (List<Map<String, Object>>) data.getOrDefault("hits", List.of());
+    }
+
+    // ------------------------------------------------------------------
+    // CYBERRAG X: Agent 研究工作流(SSE)
+    // ------------------------------------------------------------------
+
+    /**
+     * Agent 研究流式执行: 转发 rag-service 的 SSE 事件流(统一事件格式),
+     * 阻塞式逐行读取(调用方应在独立线程执行), 每解析到一个事件回调 onEvent。
+     */
+    public void agentResearchStream(Map<String, Object> request,
+                                    java.util.function.Consumer<Map<String, Object>> onEvent) {
+        java.net.http.HttpRequest.Builder builder = java.net.http.HttpRequest.newBuilder()
+                .uri(java.net.URI.create(url("/api/agent/research/stream")))
+                .timeout(java.time.Duration.ofSeconds(30))
+                .header("Content-Type", "application/json")
+                .POST(java.net.http.HttpRequest.BodyPublishers.ofString(JsonUtil.toJson(request)));
+        if (!properties.getRag().getInternalToken().isEmpty()) {
+            builder.header("X-Internal-Token", properties.getRag().getInternalToken());
+        }
+        java.net.http.HttpClient client = java.net.http.HttpClient.newBuilder()
+                .connectTimeout(java.time.Duration.ofSeconds(10))
+                // 强制 HTTP/1.1(同 chatQueryStream: h2c 升级请求会被 uvicorn/h11 拒读请求体)
+                .version(java.net.http.HttpClient.Version.HTTP_1_1)
+                .build();
+        try {
+            java.net.http.HttpResponse<java.io.InputStream> resp =
+                    client.send(builder.build(), java.net.http.HttpResponse.BodyHandlers.ofInputStream());
+            if (resp.statusCode() != 200) {
+                String body = new String(resp.body().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                throw new BusinessException(resp.statusCode(),
+                        "AI 服务错误: " + body.substring(0, Math.min(body.length(), 300)));
+            }
+            try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(resp.body(), java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    String payload = ssePayload(line);
+                    if (payload == null || payload.isEmpty()) {
+                        continue;
+                    }
+                    try {
+                        onEvent.accept(JsonUtil.fromJson(payload,
+                                new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {
+                                }));
+                    } catch (Exception parseEx) {
+                        log.warn("Agent SSE 事件解析失败: {}",
+                                payload.substring(0, Math.min(80, payload.length())));
+                    }
+                }
+            }
+        } catch (BusinessException e) {
+            throw e;
+        } catch (java.io.IOException | InterruptedException e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt();
+            }
+            log.error("Agent 流式服务调用失败: {}", e.getMessage());
+            throw new BusinessException(503, "AI 流式服务不可用: " + e.getMessage());
+        }
     }
 
     // ------------------------------------------------------------------

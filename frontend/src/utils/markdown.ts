@@ -16,7 +16,7 @@ import sql from 'highlight.js/lib/languages/sql'
 import yaml from 'highlight.js/lib/languages/yaml'
 import ini from 'highlight.js/lib/languages/ini'
 import plaintext from 'highlight.js/lib/languages/plaintext'
-import 'highlight.js/styles/atom-one-dark.css'
+// 代码高亮配色由 styles/index.css 的暖色 token 覆盖, 不再引入 atom-one-dark
 
 hljs.registerLanguage('java', java)
 hljs.registerLanguage('python', python)

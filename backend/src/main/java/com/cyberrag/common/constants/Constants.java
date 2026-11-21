@@ -38,4 +38,16 @@ public final class Constants {
     /** 消息角色 */
     public static final String MSG_USER = "user";
     public static final String MSG_ASSISTANT = "assistant";
+
+    /** Wiki 页面状态 */
+    public static final String WIKI_DRAFT = "DRAFT";
+    public static final String WIKI_PUBLISHED = "PUBLISHED";
+    public static final String WIKI_NEEDS_REVIEW = "NEEDS_REVIEW";
+    public static final String WIKI_CONFLICT = "CONFLICT";
+
+    /** Agent 任务状态 */
+    public static final String AGENT_RUNNING = "RUNNING";
+    public static final String AGENT_COMPLETED = "COMPLETED";
+    public static final String AGENT_FAILED = "FAILED";
+    public static final String AGENT_CANCELLED = "CANCELLED";
 }

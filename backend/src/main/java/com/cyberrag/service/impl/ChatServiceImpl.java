@@ -211,6 +211,10 @@ public class ChatServiceImpl implements ChatService {
                 .historyWindow(config.getHistoryWindow())
                 .history(historyMsgs)
                 .adaptive(config.getAdaptiveEnabled() != null && config.getAdaptiveEnabled() == 1)
+                .wiki(request.getWiki() != null ? request.getWiki()
+                        : config.getWikiEnabled() != null && config.getWikiEnabled() == 1)
+                .graph(request.getGraph() != null ? request.getGraph()
+                        : config.getGraphEnabled() != null && config.getGraphEnabled() == 1)
                 .build();
         return new AskPreparation(conversation, userMsg, chatRequest, AuthContext.getUserId());
     }

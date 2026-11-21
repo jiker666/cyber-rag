@@ -2,7 +2,7 @@
   <el-container class="layout">
     <el-aside :width="collapsed ? '64px' : '220px'" class="sidebar">
       <div class="logo" @click="router.push('/dashboard')">
-        <el-icon :size="26" color="#d97757"><Shield /></el-icon>
+        <el-icon :size="26" color="#d97757"><Lock /></el-icon>
         <transition name="fade">
           <span v-if="!collapsed" class="logo-text">CyberRAG</span>
         </transition>

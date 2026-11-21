@@ -16,6 +16,7 @@ import com.cyberrag.security.AuthContext;
 import com.cyberrag.service.DocumentService;
 import com.cyberrag.service.KnowledgeBaseService;
 import com.cyberrag.service.RagConfigService;
+import com.cyberrag.service.WikiService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -47,6 +48,8 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, Document> i
     private final KnowledgeBaseService kbService;
     private final RagConfigService ragConfigService;
     private final RagServiceClient ragClient;
+    private final org.springframework.beans.factory.ObjectProvider<WikiService> wikiServiceProvider;
+    private final boolean wikiAutoCompile;
     private final Path uploadRoot;
     private final int maxFileSizeMb;
     private final ExecutorService ingestExecutor = Executors.newFixedThreadPool(2, r -> {
@@ -59,11 +62,14 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, Document> i
                                KnowledgeBaseService kbService,
                                RagConfigService ragConfigService,
                                RagServiceClient ragClient,
+                               org.springframework.beans.factory.ObjectProvider<WikiService> wikiServiceProvider,
                                AppProperties appProperties) {
         this.documentMapper = documentMapper;
         this.kbService = kbService;
         this.ragConfigService = ragConfigService;
         this.ragClient = ragClient;
+        this.wikiServiceProvider = wikiServiceProvider;
+        this.wikiAutoCompile = appProperties.getWiki().isAutoCompile();
         this.uploadRoot = Paths.get(appProperties.getUpload().getDir()).toAbsolutePath().normalize();
         this.maxFileSizeMb = appProperties.getUpload().getMaxSizeMb();
         try {
@@ -159,6 +165,16 @@ public class DocumentServiceImpl extends ServiceImpl<DocumentMapper, Document> i
             documentMapper.updateById(doc);
             kbService.refreshStats(doc.getKnowledgeBaseId());
             log.info("文档入库完成: id={}, chunks={}", documentId, result.getChunkCount());
+            // 知识编译流水线: 文档完成 → 自动抽取 Wiki 页面/图谱(异步, 失败不影响入库结果)
+            if (wikiAutoCompile) {
+                try {
+                    wikiServiceProvider.getObject()
+                            .compileAsync(doc.getKnowledgeBaseId(), documentId, doc.getCreatedBy());
+                } catch (Exception compileEx) {
+                    log.warn("自动知识编译排队失败(不影响文档状态): docId={}, {}",
+                            documentId, compileEx.getMessage());
+                }
+            }
         } catch (Exception e) {
             log.error("文档入库失败: docId={}", documentId, e);
             markFailed(documentId, e.getMessage());

@@ -5,9 +5,21 @@ import math
 import chromadb
 import pytest
 
+from app.core.config import get_settings
 from app.embedding.base import BaseEmbedding
 from app.llm.base import BaseLLM, LLMMessage, LLMResult
 from app.vectorstore.chroma_store import ChromaStore, reset_vector_store
+
+
+@pytest.fixture(autouse=True)
+def _offline_llm_env(monkeypatch):
+    """测试套件密封性: 默认注入假密钥, 不依赖本机 .env。
+
+    显式测试"未配置密钥"用例的测试自行覆盖该属性。
+    """
+    settings = get_settings()
+    monkeypatch.setattr(settings, "llm_api_key", "test-key-for-offline-suite", raising=False)
+    monkeypatch.setattr(settings, "java_internal_url", "", raising=False)
 
 
 class FakeEmbedding(BaseEmbedding):

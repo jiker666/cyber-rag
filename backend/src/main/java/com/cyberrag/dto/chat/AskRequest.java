@@ -26,4 +26,10 @@ public class AskRequest {
     private Double temperature;
 
     private Boolean enableReranker;
+
+    /** Wiki 语义检索增强(null = 跟随系统配置) */
+    private Boolean wiki;
+
+    /** 知识图谱扩展增强(null = 跟随系统配置) */
+    private Boolean graph;
 }

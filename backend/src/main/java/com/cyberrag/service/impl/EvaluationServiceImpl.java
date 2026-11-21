@@ -51,6 +51,7 @@ public class EvaluationServiceImpl implements EvaluationService {
     private final EvaluationResultMapper resultMapper;
     private final RagServiceClient ragClient;
     private final RagConfigService ragConfigService;
+    private final com.cyberrag.service.AuditService auditService;
     private final ExecutorService evalExecutor = Executors.newFixedThreadPool(1, r -> {
         Thread t = new Thread(r, "eval-runner");
         t.setDaemon(true);
@@ -138,15 +139,16 @@ public class EvaluationServiceImpl implements EvaluationService {
     @Override
     public EvaluationTask runTask(EvalRunRequest request) {
         if (!Constants.MODE_LLM_ONLY.equals(request.getMode())
-                && !Constants.MODE_RAG_LLM.equals(request.getMode())) {
-            throw new BusinessException(400, "模式仅支持 LLM_ONLY 或 RAG_LLM");
+                && !Constants.MODE_RAG_LLM.equals(request.getMode())
+                && !"AGENTIC".equals(request.getMode())) {
+            throw new BusinessException(400, "模式仅支持 LLM_ONLY、RAG_LLM 或 AGENTIC");
         }
         EvaluationDataset dataset = datasetMapper.selectById(request.getDatasetId());
         if (dataset == null) {
             throw new BusinessException(404, "数据集不存在");
         }
-        if (Constants.MODE_RAG_LLM.equals(request.getMode()) && request.getKnowledgeBaseId() == null) {
-            throw new BusinessException(400, "RAG 模式必须选择知识库");
+        if (!Constants.MODE_LLM_ONLY.equals(request.getMode()) && request.getKnowledgeBaseId() == null) {
+            throw new BusinessException(400, "RAG/AGENTIC 模式必须选择知识库");
         }
         RagConfig config = ragConfigService.getConfig();
 
@@ -168,6 +170,10 @@ public class EvaluationServiceImpl implements EvaluationService {
         task.setRerankGating(boolToTri(request.getRerankGating()));
         task.setDynamicContext(boolToTri(request.getDynamicContext()));
         task.setUseCaches(boolToTri(request.getUseCaches()));
+        task.setWikiEnabled(boolToTri(request.getWiki()));
+        task.setGraphEnabled(boolToTri(request.getGraph()));
+        task.setUseAgent(Boolean.TRUE.equals(request.getUseAgent())
+                || "AGENTIC".equals(request.getMode()) ? 1 : 0);
         task.setTotal(0);
         task.setCompleted(0);
         task.setFailed(0);
@@ -175,6 +181,12 @@ public class EvaluationServiceImpl implements EvaluationService {
         task.setCreatedBy(AuthContext.getUserId());
         taskMapper.insert(task);
         log.info("创建评测任务: id={}, name={}, mode={}", task.getId(), task.getName(), task.getMode());
+        auditService.record("eval_run", "task", String.valueOf(task.getId()),
+                Map.of("name", task.getName(), "mode", task.getMode(),
+                        "kb", String.valueOf(task.getKnowledgeBaseId()),
+                        "dataset", String.valueOf(task.getDatasetId()),
+                        "useAgent", task.getUseAgent() != null && task.getUseAgent() == 1),
+                String.valueOf(task.getId()));
 
         long taskId = task.getId();
         evalExecutor.submit(() -> {
@@ -224,6 +236,9 @@ public class EvaluationServiceImpl implements EvaluationService {
             params.setRerankGating(triToBool(task.getRerankGating()));
             params.setDynamicContext(triToBool(task.getDynamicContext()));
             params.setUseCaches(triToBool(task.getUseCaches()));
+            params.setWiki(triToBool(task.getWikiEnabled()));
+            params.setGraph(triToBool(task.getGraphEnabled()));
+            params.setUseAgent(task.getUseAgent() != null && task.getUseAgent() == 1);
             batchRequest.setParams(params);
             batchRequest.setItems(items.stream().map(i -> {
                 EvalBatchRequest.EvalItem item = new EvalBatchRequest.EvalItem();
@@ -392,7 +407,8 @@ public class EvaluationServiceImpl implements EvaluationService {
         sb.append("taskId,taskName,mode,itemId,question,answer,retrievalTimeMs,generationTimeMs,totalTimeMs,")
           .append("promptTokens,completionTokens,retrievalHit,precisionAtK,recallAtK,ndcgAtK,mrr,keywordHitRate,citationMatched,")
           .append("route,rerankUsed,contextTokens,")
-          .append("manualCorrectness,manualRelevance,manualCompleteness,manualHallucination,error\n");
+          .append("manualCorrectness,manualRelevance,manualCompleteness,manualHallucination,error,")
+          .append("adaptiveEnabled,entityBoost,rerankGating,dynamicContext,useCaches,wikiEnabled,graphEnabled,useAgent\n");
         for (EvaluationResult r : results) {
             sb.append(taskId).append(',')
               .append(csv(task.getName())).append(',')
@@ -418,7 +434,16 @@ public class EvaluationServiceImpl implements EvaluationService {
               .append(r.getManualCorrectness()).append(',')
               .append(r.getManualRelevance()).append(',')
               .append(r.getManualCompleteness()).append(',')
-              .append(r.getManualHallucination()).append('\n');
+              .append(r.getManualHallucination()).append(',')
+              .append(csv(r.getError() == null ? "" : r.getError())).append(',')
+              .append(csv(tri(task.getAdaptiveEnabled()))).append(',')
+              .append(csv(tri(task.getEntityBoost()))).append(',')
+              .append(csv(tri(task.getRerankGating()))).append(',')
+              .append(csv(tri(task.getDynamicContext()))).append(',')
+              .append(csv(tri(task.getUseCaches()))).append(',')
+              .append(csv(tri(task.getWikiEnabled()))).append(',')
+              .append(csv(tri(task.getGraphEnabled()))).append(',')
+              .append(csv(task.getUseAgent() == null ? "" : String.valueOf(task.getUseAgent()))).append('\n');
         }
         return sb.toString();
     }
@@ -474,6 +499,11 @@ public class EvaluationServiceImpl implements EvaluationService {
     /** 三态 Integer → Boolean */
     private static Boolean triToBool(Integer value) {
         return value == null ? null : (value == 1);
+    }
+
+    /** 三态 Integer → CSV 字符串(空/0/1) */
+    private static String tri(Integer value) {
+        return value == null ? "" : String.valueOf(value);
     }
 
     private static BigDecimal toBigDecimal(Double value) {

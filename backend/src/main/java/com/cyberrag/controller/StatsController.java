@@ -53,4 +53,16 @@ public class StatsController {
     public Result<List<Map<String, Object>>> recentQa(@RequestParam(defaultValue = "10") int limit) {
         return Result.success(statsService.recentQa(limit));
     }
+
+    @Operation(summary = "CYBERRAG X 总览扩展: Wiki/图谱/Agent/评测规模 + 服务健康")
+    @GetMapping("/x-overview")
+    public Result<Map<String, Object>> xOverview() {
+        return Result.success(statsService.xOverview());
+    }
+
+    @Operation(summary = "平台活动流: 编译/研究任务混合时间线")
+    @GetMapping("/activity")
+    public Result<List<Map<String, Object>>> activity(@RequestParam(defaultValue = "10") int limit) {
+        return Result.success(statsService.activity(Math.min(Math.max(limit, 1), 50)));
+    }
 }

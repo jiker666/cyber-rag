@@ -16,7 +16,7 @@ public class EvalRunRequest {
     @Size(max = 100)
     private String name;
 
-    /** LLM_ONLY / RAG_LLM */
+    /** LLM_ONLY / RAG_LLM / AGENTIC */
     @NotBlank(message = "模式不能为空")
     private String mode;
 
@@ -53,4 +53,12 @@ public class EvalRunRequest {
     private Boolean dynamicContext;
     /** Embedding/检索缓存(消融: -Cache; E5 对比实验统一关闭) */
     private Boolean useCaches;
+
+    // ---- CYBERRAG X 变体实验(变体 B/C/D/E) ----
+    /** Wiki 语义检索增强(变体 B: Wiki+RAG) */
+    private Boolean wiki;
+    /** 知识图谱扩展增强(变体 C: Wiki+Graph) */
+    private Boolean graph;
+    /** Agent 多节点工作流(变体 D: Full Agentic; mode=AGENTIC 等效) */
+    private Boolean useAgent;
 }

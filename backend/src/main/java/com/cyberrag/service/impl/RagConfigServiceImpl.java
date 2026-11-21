@@ -49,6 +49,8 @@ public class RagConfigServiceImpl extends ServiceImpl<RagConfigMapper, RagConfig
         current.setRetrievalStrategy(normalizeStrategy(config.getRetrievalStrategy()));
         current.setHistoryWindow(config.getHistoryWindow());
         current.setAdaptiveEnabled(config.getAdaptiveEnabled());
+        current.setWikiEnabled(config.getWikiEnabled());
+        current.setGraphEnabled(config.getGraphEnabled());
         current.setUpdatedBy(AuthContext.getUserId());
         if (current.getId() == null) {
             current.setId(1L);
@@ -56,9 +58,10 @@ public class RagConfigServiceImpl extends ServiceImpl<RagConfigMapper, RagConfig
         } else {
             configMapper.updateById(current);
         }
-        log.info("RAG 配置已更新: topK={}, chunkSize={}, overlap={}, strategy={}, reranker={}, adaptive={}",
+        log.info("RAG 配置已更新: topK={}, chunkSize={}, overlap={}, strategy={}, reranker={}, adaptive={}, wiki={}, graph={}",
                 current.getTopK(), current.getChunkSize(), current.getChunkOverlap(),
-                current.getRetrievalStrategy(), current.getEnableReranker(), current.getAdaptiveEnabled());
+                current.getRetrievalStrategy(), current.getEnableReranker(), current.getAdaptiveEnabled(),
+                current.getWikiEnabled(), current.getGraphEnabled());
         return current;
     }
 
@@ -101,6 +104,12 @@ public class RagConfigServiceImpl extends ServiceImpl<RagConfigMapper, RagConfig
         if (c.getAdaptiveEnabled() == null) {
             c.setAdaptiveEnabled(0);
         }
+        if (c.getWikiEnabled() == null) {
+            c.setWikiEnabled(0);
+        }
+        if (c.getGraphEnabled() == null) {
+            c.setGraphEnabled(0);
+        }
     }
 
     private RagConfig defaultConfig() {
@@ -116,6 +125,8 @@ public class RagConfigServiceImpl extends ServiceImpl<RagConfigMapper, RagConfig
         c.setRetrievalStrategy("vector");
         c.setHistoryWindow(6);
         c.setAdaptiveEnabled(0);
+        c.setWikiEnabled(0);
+        c.setGraphEnabled(0);
         return c;
     }
 }

@@ -15,6 +15,7 @@ public class AppProperties {
     private Rag rag = new Rag();
     private Jwt jwt = new Jwt();
     private Upload upload = new Upload();
+    private Wiki wiki = new Wiki();
 
     @Data
     public static class Rag {
@@ -34,5 +35,13 @@ public class AppProperties {
     public static class Upload {
         private String dir = "./data/uploads";
         private int maxSizeMb = 20;
+    }
+
+    @Data
+    public static class Wiki {
+        /** 文档入库完成后自动触发知识编译 */
+        private boolean autoCompile = true;
+        /** 知识编译是否使用 LLM 增强(关闭则纯规则, 页面标记待审核) */
+        private boolean compileUseLlm = true;
     }
 }

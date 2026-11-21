@@ -11,6 +11,7 @@ import com.cyberrag.mapper.RoleMapper;
 import com.cyberrag.mapper.UserMapper;
 import com.cyberrag.security.AuthContext;
 import com.cyberrag.security.JwtUtil;
+import com.cyberrag.service.AuditService;
 import com.cyberrag.service.AuthService;
 import com.cyberrag.service.UserService;
 import com.cyberrag.vo.LoginVO;
@@ -35,15 +36,21 @@ public class AuthServiceImpl implements AuthService {
     private final UserService userService;
     private final JwtUtil jwtUtil;
     private final BCryptPasswordEncoder passwordEncoder;
+    private final AuditService auditService;
 
     @Override
     public LoginVO login(LoginRequest request) {
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>()
                 .eq(User::getUsername, request.getUsername()));
         if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            // 登录失败审计(不记录密码, 仅用户名)
+            auditService.record("login_failed", "user", request.getUsername(),
+                    java.util.Map.of("username", request.getUsername()));
             throw new BusinessException(401, "用户名或密码错误");
         }
         if (user.getStatus() != 1) {
+            auditService.record("login_failed", "user", String.valueOf(user.getId()),
+                    java.util.Map.of("username", request.getUsername(), "reason", "disabled"));
             throw new BusinessException(403, "账号已被禁用, 请联系管理员");
         }
         Role role = roleMapper.selectById(user.getRoleId());
@@ -53,6 +60,11 @@ public class AuthServiceImpl implements AuthService {
         userMapper.updateById(user);
 
         String token = jwtUtil.generateToken(user.getId(), user.getUsername(), roleCode);
+        // 登录成功后在上下文可用(审计记录操作人)
+        AuthContext.set(new AuthContext.CurrentUser(
+                user.getId(), user.getUsername(), user.getNickname(), user.getRoleId(), roleCode));
+        auditService.record("login", "user", String.valueOf(user.getId()),
+                java.util.Map.of("username", request.getUsername(), "role", roleCode));
         log.info("用户登录成功: {}, role={}", user.getUsername(), roleCode);
         return LoginVO.builder()
                 .token(token)

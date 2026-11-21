@@ -24,6 +24,10 @@ public class RagConfig {
     private Integer historyWindow;
     /** Adaptive RAG 总开关(查询分析+路由+门控+动态上下文): 0 关 1 开 */
     private Integer adaptiveEnabled;
+    /** Wiki 语义检索增强: 0 关 1 开 */
+    private Integer wikiEnabled;
+    /** 知识图谱扩展增强: 0 关 1 开 */
+    private Integer graphEnabled;
     private Long updatedBy;
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

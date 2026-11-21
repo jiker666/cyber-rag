@@ -20,7 +20,7 @@ export interface EvalItem {
 export interface EvalTask {
   id: number
   name: string
-  mode: 'LLM_ONLY' | 'RAG_LLM'
+  mode: 'LLM_ONLY' | 'RAG_LLM' | 'AGENTIC'
   knowledgeBaseId: number | null
   datasetId: number
   topK: number | null
@@ -35,6 +35,10 @@ export interface EvalTask {
   rerankGating: number | null
   dynamicContext: number | null
   useCaches: number | null
+  /** CYBERRAG X 变体开关(null = 未指定, 1/0 = 显式开/关) */
+  wikiEnabled: number | null
+  graphEnabled: number | null
+  useAgent: number | null
   total: number
   completed: number
   failed: number
@@ -138,7 +142,7 @@ export function listTasks(): Promise<EvalTask[]> {
 
 export function runTask(payload: {
   name: string
-  mode: 'LLM_ONLY' | 'RAG_LLM'
+  mode: 'LLM_ONLY' | 'RAG_LLM' | 'AGENTIC'
   datasetId: number
   knowledgeBaseId?: number
   topK?: number
@@ -153,6 +157,10 @@ export function runTask(payload: {
   rerankGating?: boolean
   dynamicContext?: boolean
   useCaches?: boolean
+  /** CYBERRAG X 变体开关(undefined = 跟随全局配置; 变体 B/C/D) */
+  wiki?: boolean
+  graph?: boolean
+  useAgent?: boolean
 }): Promise<EvalTask> {
   return request.post('/evaluation/tasks', payload)
 }

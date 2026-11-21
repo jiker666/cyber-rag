@@ -52,6 +52,9 @@ class ChatRequest(BaseModel):
     rerank_gating: bool | None = Field(default=None, alias="rerankGating")
     dynamic_context: bool | None = Field(default=None, alias="dynamicContext")
     use_caches: bool | None = Field(default=None, alias="useCaches")
+    # ---- CYBERRAG X 知识层增强(None = 跟随全局配置) ----
+    wiki: bool | None = None
+    graph: bool | None = None
     stream: bool = False
 
 
@@ -73,6 +76,7 @@ class SourceItem(BaseModel):
     matchType: str = "vector"
     entityMatched: bool = False
     parentChunkId: int | None = None
+    origin: str = "chunk"  # chunk(文档分块) | wiki(知识页面) | graph(图谱事实)
 
 
 class ChatResponse(BaseModel):
@@ -132,12 +136,16 @@ class EvalParams(BaseModel):
     rerank_gating: bool | None = Field(default=None, alias="rerankGating")
     dynamic_context: bool | None = Field(default=None, alias="dynamicContext")
     use_caches: bool | None = Field(default=None, alias="useCaches")
+    # ---- CYBERRAG X 变体实验开关 ----
+    wiki: bool | None = None
+    graph: bool | None = None
+    use_agent: bool | None = Field(default=None, alias="useAgent")
 
 
 class EvalBatchRequest(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
 
-    mode: str = Field(pattern="^(LLM_ONLY|RAG_LLM)$")
+    mode: str = Field(pattern="^(LLM_ONLY|RAG_LLM|AGENTIC)$")
     knowledge_base_id: int | None = Field(default=None, alias="knowledgeBaseId")
     params: EvalParams = Field(default_factory=EvalParams)
     items: list[EvalItem] = Field(min_length=1, max_length=100)
@@ -209,3 +217,72 @@ class ManualScore(BaseModel):
     completeness: int = Field(ge=1, le=5)
     hallucination: bool
     comment: str = ""
+
+
+# ---------------- CYBERRAG X: 知识编译 / Agent 研究工作流 ----------------
+class ExistingPageBrief(BaseModel):
+    """编译时传入的已有页面摘要(新建/更新判定依据)。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    page_id: int = Field(alias="pageId")
+    title: str
+    page_type: str = Field(default="concept", alias="pageType")
+    summary: str = ""
+    content_md: str = Field(default="", alias="contentMd")
+    version: int = 1
+    entity_refs: list[str] = Field(default_factory=list, alias="entityRefs")
+
+
+class WikiCompileRequest(BaseModel):
+    """知识编译请求: Java 在文档 COMPLETED 后异步调用。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    knowledge_base_id: int = Field(gt=0, alias="knowledgeBaseId")
+    document_id: int = Field(gt=0, alias="documentId")
+    document_name: str = Field(max_length=255, alias="documentName")
+    existing_pages: list[ExistingPageBrief] = Field(default_factory=list, alias="existingPages")
+    use_llm: bool = Field(default=True, alias="useLlm")
+
+
+class WikiPageIndexRequest(BaseModel):
+    """Wiki 页面向量索引维护(Java 在页面创建/更新/删除后调用)。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    knowledge_base_id: int = Field(gt=0, alias="knowledgeBaseId")
+    page_id: int = Field(gt=0, alias="pageId")
+    title: str
+    summary: str = ""
+    content_md: str = Field(default="", alias="contentMd")
+
+
+class WikiPageRemoveRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    knowledge_base_id: int = Field(gt=0, alias="knowledgeBaseId")
+    page_id: int = Field(gt=0, alias="pageId")
+
+
+class WikiSearchRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    query: str = Field(min_length=1, max_length=500)
+    knowledge_base_ids: list[int] = Field(min_length=1, alias="knowledgeBaseIds")
+    top_k: int = Field(default=3, ge=1, le=10, alias="topK")
+
+
+class AgentResearchRequest(BaseModel):
+    """Agent 研究工作流请求(SSE)。"""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    task_id: str = Field(min_length=8, max_length=36, alias="taskId")
+    question: str = Field(min_length=1, max_length=2000)
+    knowledge_base_ids: list[int] = Field(default_factory=list, alias="knowledgeBaseIds")
+    mode: str = Field(default="agentic", pattern="^(agentic|fast)$")
+    history: list[ChatHistoryMsg] = Field(default_factory=list)
+    # Agent 内部默认启用知识层增强(Wiki/图谱节点)
+    wiki: bool | None = None
+    graph: bool | None = None

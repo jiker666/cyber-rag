@@ -1,14 +1,16 @@
-# 基于 RAG 的网络安全知识智能问答系统
+# CYBERRAG X · Security Intelligence Workbench
+
+基于 RAG 的网络安全知识智能问答与安全研究工作台(本科毕设升级版)
 
 Retrieval-Augmented Generation based Cybersecurity Knowledge QA System
 
-以"先检索、后生成、带引用"的方式, 将大语言模型锚定在受控的网络安全知识库之上, 实现**答案有依据、来源可追溯、幻觉可度量**的领域问答系统, 并内建 LLM_ONLY vs RAG 对照实验平台。
+以"先检索、后生成、带引用"的方式, 将大语言模型锚定在受控的网络安全知识库之上, 实现**答案有依据、来源可追溯、幻觉可度量**的领域问答系统; CYBERRAG X 在此之上新增 **LLM 知识编译(Wiki)、证据绑定知识图谱、多节点 Agentic RAG、变体评测与结构化审计**。
 
 ```
 ┌──────────────┐   /api (JWT)   ┌───────────────┐  X-Internal-Token  ┌──────────────────┐
 │  Vue3 前端    │ ─────────────▶ │ Spring Boot   │ ─────────────────▶ │ FastAPI RAG 服务  │
 │  Element Plus │                │ MyBatis-Plus  │                    │ BGE + Chroma     │
-│  ECharts      │                │ MySQL (13 表) │                    │ LLM(OpenAI 兼容) │
+│  ECharts      │  SSE(Agent)   │ MySQL (22 表) │  SSE(事件流回传)    │ LLM(OpenAI 兼容) │
 └──────────────┘                └───────────────┘                    └──────────────────┘
 ```
 
@@ -24,12 +26,31 @@ Retrieval-Augmented Generation based Cybersecurity Knowledge QA System
   证据置信度标签(充分/一般/不足) + 可折叠"本次 RAG 决策"面板(问题类型/实体/路由/重排原因/阶段耗时/TTFT/缓存);
   Markdown 渲染 + 代码高亮 + 一键复制(默认转义防 XSS)
 - **数据看板**: 用户/知识库/文档/问答统计卡片 + 近 7 天问答趋势 + 分类占比 + 知识库调用排行
-- **参数配置**: ChunkSize/Overlap/Top-K/Temperature/阈值/检索策略/重排序/历史窗口, 全局可调
-- **评估实验**: LLM_ONLY vs RAG_LLM 对照; Top-K {1,3,5,10}、ChunkSize {256,512,1024}、
+- **CYBERRAG X · 指挥中心**: 平台总览(知识库/文档/问答/Wiki/图谱/Agent/评测七维指标条),
+  近 14 天问答趋势, Wiki 编译与 Agent 研究合并活动流, 最近问答与知识库排行
+- **CYBERRAG X · LLM Wiki 知识编译**: 文档入库自动触发(LLM/规则双通道)→ JSON Schema 校验 →
+  证据绑定(无证据拒写)→ 实体归一化 → 冲突记录 → 重试 → 幂等落库(v2 合并);
+  页面库支持状态筛选/人工审核(通过/驳回)/人工修订(新版本快照)/版本回滚;
+  每条结论可回溯原文(文档/块号/页码), 防污染: 无证据与校验失败内容不落库
+- **CYBERRAG X · 证据绑定知识图谱**: 实体/关系存 MySQL 关系表(非向量近似);
+  每条关系强制证据文本+来源文档; 实体大小写/别名归一, 置信度加权合并;
+  受限遍历(深度≤2/节点上限/超预算截断); ECharts 力导向可视化 + 实体检索/邻接详情;
+  示例图仅空图谱可导入且明确标注, 绝不与真实抽取数据混存
+- **CYBERRAG X · Agentic RAG 研究工作台**: 多节点工作流(查询分析→规划→混合检索→图谱扩展→
+  Wiki 证据→引用核验→流式生成等真实节点), 快速/完整条件路由, 步数/超时/取消熔断, 失败重试;
+  统一事件契约 `{task_id, event_type, node_name, status, timestamp, duration_ms, summary, error}` 全程轨迹可观察,
+  任务与事件持久化支持历史回放; 敏感数据与内部推理不上抛前端
+- **CYBERRAG X · 检索增强变体**: 问答与评测均支持 Wiki/图谱增强开关(显式传参优先于全局配置),
+  来源列表按通道标注 WIKI/GRAPH; 评测新增 AGENTIC 模式与变体 A/B/C/D 对比
+- **参数配置**: ChunkSize/Overlap/Top-K/Temperature/阈值/检索策略/重排序/历史窗口/Wiki 增强/图谱增强, 全局可调
+- **CYBERRAG X · 结构化审计**: 登录(含失败)/编译/审核/图谱导入/Agent 运行/评测/用户管理等 15 类动作
+  结构化留痕(不含密码/密钥/凭据), 管理员可按动作/用户检索
+- **评估实验**: LLM_ONLY vs RAG_LLM vs AGENTIC; Top-K {1,3,5,10}、ChunkSize {256,512,1024}、
   检索策略(vector/hybrid)、Reranker 开关扫描; E5 Adaptive 对比(A 向量/B 混合/C 混合+重排/D 自适应)与五开关消融;
+  CYBERRAG X 变体(A 基线/B +Wiki/C +Wiki+图谱/D Full Agentic);
   自动指标(Hit Rate、P@K、R@K、nDCG@K、MRR、关键词命中、引用编号有效率、耗时)+ 人工评分(1-5 分/幻觉标注);
   Performance Detail(逐题路由/重排触发/上下文 token, 汇总重排激活率);
-  任务对比 + CSV 导出; 标准评测集见 `dataset/evaluation/`
+  任务对比 + CSV 导出(含 wiki/graph/useAgent 变体列); 标准评测集见 `dataset/evaluation/`
 - **安全实践**: 上传白名单/大小限制/随机文件名/防目录穿越; SQL 全参数化; 接口鉴权 + 管理员注解;
   API Key 仅环境变量; 日志脱敏; 前端零密钥
 
@@ -37,12 +58,13 @@ Retrieval-Augmented Generation based Cybersecurity Knowledge QA System
 
 ```
 cyber-rag/
-├── frontend/        # Vue3 + TS + Element Plus + Pinia + ECharts
+├── frontend/        # Vue3 + TS + Element Plus + Pinia + ECharts(深色工作台主题)
 ├── backend/         # Spring Boot 3(Java 21) + MyBatis-Plus + MySQL
-├── rag-service/     # FastAPI + LangChain分块 + BGE + Chroma + LLM
-├── sql/init.sql     # 13 张表 + 演示账号 + 15 道评测题
+├── rag-service/     # FastAPI + LangChain分块 + BGE + Chroma + LLM + Agent 编排器
+├── sql/init.sql     # 22 张表 + 演示账号 + 15 道评测题
+│   └── migrate_2026q4_cyberragx.sql  # 存量库增量迁移(Wiki/图谱/Agent/审计 9 表, 不清空数据)
 ├── dataset/         # 30+ 篇网络安全示例知识文档(防御性学习内容)
-├── docs/thesis/     # 论文支撑文档 8 篇
+├── docs/            # CYBERRAG_X_*(升级计划/架构/API/测试/演示) + thesis + experiments
 ├── scripts/         # init.sh / run-local.sh / run_round4_experiments.sh(E5+消融驱动)
 ├── docker-compose.yml
 └── .env.example
@@ -104,6 +126,9 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
 | `EMBEDDING_MODEL` | 本地模型名 | BAAI/bge-m3(轻量可切 bge-small-zh-v1.5) |
 | `JWT_SECRET` | JWT 密钥(≥32 字符, 生产必换) | - |
 | `RAG_INTERNAL_TOKEN` | Java↔Python 内部令牌(两端一致) | - |
+| `JAVA_INTERNAL_URL` | rag-service 回调 Java 内部接口地址 | http://127.0.0.1:8080 |
+| `WIKI_AUTO_COMPILE` | 文档入库完成后自动触发 Wiki 编译 | true |
+| `WIKI_COMPILE_USE_LLM` | Wiki 编译启用 LLM 通道(关闭则仅规则抽取) | true |
 | `ADAPTIVE_ENABLED` | Security-Aware Adaptive RAG 总开关(阈值类变量见 .env.example) | false |
 | `CHROMA_PERSIST_DIR` | 向量库目录 | ./data/chroma |
 | `MAX_FILE_SIZE_MB` | 上传大小上限 | 20 |
@@ -120,15 +145,23 @@ cd frontend && npm install && npm run dev   # http://localhost:5173
       → 动态上下文(去重→相邻合并→按复杂度的 token 预算) → SSE 流式生成(TTFT 入 trace)
       → 回答 + 引用来源 + 证据置信度 + "本次 RAG 决策"轨迹(路由/门控原因/阶段耗时/缓存)
       (adaptive 关闭时回退固定管线: 向量 Top-K / hybrid + 可选重排)
+
+知识层(CYBERRAG X):
+离线: 文档 → Wiki 编译(LLM/规则, Schema 校验+证据绑定, 无证据拒写) → wiki_page(可审/可回滚)
+      同时抽取实体/关系 → graph_entity/graph_relation(MySQL 关系表, 强制证据)
+在线增强: 检索命中可叠加 wiki_page 语义段与图谱邻域关系事实(来源标注 WIKI/GRAPH)
+Agentic: 复杂问题走 Agent 编排器(规划→多源检索→引用核验→生成, 快/全条件路由, 步数/超时熔断)
 ```
 
 ## 运行测试
 
 ```bash
-cd backend && mvn test                       # 41 项(H2 + Mockito; 须 JDK 21, JDK 25 下 Lombok 注解处理失效)
-cd rag-service && .venv/bin/python -m pytest # 156 项(离线 Fake 栈, 无需模型/网络)
+cd backend && mvn test                       # 76 项(H2 + Mockito; 须 JDK 21, JDK 25 下 Lombok 注解处理失效)
+cd rag-service && .venv/bin/python -m pytest # 217 项(离线 Fake 栈, 无需模型/网络)
 cd frontend && npm run build                 # vue-tsc 类型检查 + 构建
 ```
+
+分层测试明细见 `docs/CYBERRAG_X_TEST_REPORT.md`。
 
 ## 本科毕设实验说明(全部为真实运行数据)
 
@@ -162,10 +195,21 @@ E5(*含 LLM 空响应一题如实计失败): D 组以 93.3% 重排激活率取�
 
 ## 验收流程(完整业务闭环)
 
-1. admin 登录 → 新建知识库 → 上传 `dataset/` 文档(观察状态流转至 COMPLETED)
-2. user 登录 → 选择知识库提问"如何防御 SQL 注入?" → 查看带 `[1]` 引用的回答并展开来源
-3. admin → 数据看板查看统计 → 参数设置调 Top-K
-4. 评估实验: 分别运行 LLM_ONLY 与 RAG_LLM → 查看逐题指标 → 人工评分 → 对比 → 导出 CSV
+CYBERRAG X 最小闭环(详见 `docs/CYBERRAG_X_DEMO_GUIDE.md`):
+
+1. admin 登录 → 指挥中心查看七维指标 → 新建知识库 → 上传 `dataset/` 文档
+   (状态流转至 COMPLETED, 自动触发 Wiki 编译)
+2. Wiki 工作台: 查看编译任务与页面(证据引用/版本)→ 审核通过 → 图谱探索查看实体与证据绑定关系
+3. Agent 研究工作台: 输入问题(如 "Log4Shell 的利用链与缓解措施?")→ 观察多节点执行轨迹 →
+   查看带引用的研究结论与引用核验报告 → 从任务历史回放
+4. 智能问答: 开启 Wiki/图谱增强开关提问 → 来源列表出现 WIKI/GRAPH 通道标注
+5. 评测实验室: 同一数据集依次运行变体 A(RAG 基线)/B(+Wiki)/C(+Wiki+图谱)/D(AGENTIC)→ 对比指标 → 导出 CSV
+6. 平台管理: 审计日志检索编译/Agent/评测/登录留痕; RAG 配置调整 Wiki/图谱全局开关
+
+基础闭环(原系统):
+
+1. user 登录 → 选择知识库提问"如何防御 SQL 注入?" → 查看带 `[1]` 引用的回答并展开来源
+2. admin → 参数设置调 Top-K → 评估实验运行 LLM_ONLY 与 RAG_LLM 对照 → 人工评分 → 导出 CSV
 
 ## 常见问题(FAQ)
 
@@ -184,6 +228,8 @@ E5(*含 LLM 空响应一题如实计失败): D 组以 93.3% 重排激活率取�
 
 **Q: MySQL 初始化失败/重复初始化?**
 `init.sql` 含 `DROP TABLE IF EXISTS`, 会清空重建业务表(不含向量库); 向量库目录可按需删除后重新上传文档。
+手动灌库务必带 UTF-8 客户端字符集, 且直接重定向文件(勿经 PowerShell 管道, 它会按 cp1252 解码导致中文双重编码乱码):
+`docker exec -i <mysql容器> mysql -uroot -p*** --default-character-set=utf8mb4 cyber_rag < sql/init.sql`
 
 ## 声明
 

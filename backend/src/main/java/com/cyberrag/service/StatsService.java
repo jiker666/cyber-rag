@@ -22,4 +22,10 @@ public interface StatsService {
 
     /** 最近问答记录 */
     List<Map<String, Object>> recentQa(int limit);
+
+    /** CYBERRAG X 总览扩展: Wiki/图谱/Agent/评测规模 + 服务健康 */
+    Map<String, Object> xOverview();
+
+    /** 平台活动流: 问答/编译/研究/评测混合时间线 */
+    List<Map<String, Object>> activity(int limit);
 }

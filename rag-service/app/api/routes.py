@@ -9,6 +9,7 @@ from fastapi.responses import StreamingResponse
 
 from app.core.config import get_settings
 from app.models.schemas import (
+    AgentResearchRequest,
     ChatRequest,
     ChatResponse,
     EvalBatchRequest,
@@ -17,6 +18,10 @@ from app.models.schemas import (
     IngestTextRequest,
     LlmOnlyRequest,
     RetrievalRequest,
+    WikiCompileRequest,
+    WikiPageIndexRequest,
+    WikiPageRemoveRequest,
+    WikiSearchRequest,
 )
 from app.embedding.factory import get_embedding_provider
 from app.evaluation.runner import EvaluationRunner
@@ -41,7 +46,7 @@ router = APIRouter(prefix="/api", dependencies=[Depends(verify_internal_token)])
 
 
 def _rag_params(req: ChatRequest) -> RagParams:
-    """ChatRequest → RagParams(含 Adaptive 开关)。"""
+    """ChatRequest → RagParams(含 Adaptive 与知识层增强开关)。"""
     return RagParams(
         top_k=req.top_k,
         temperature=req.temperature,
@@ -55,6 +60,8 @@ def _rag_params(req: ChatRequest) -> RagParams:
         rerank_gating=req.rerank_gating,
         dynamic_context=req.dynamic_context,
         use_caches=req.use_caches,
+        wiki=req.wiki,
+        graph=req.graph,
     )
 
 
@@ -337,4 +344,111 @@ def evaluation_batch(req: EvalBatchRequest):
     return EvalBatchResponse(
         results=results,
         metrics=agg,  # type: ignore[arg-type]
+    )
+
+
+# =====================================================================
+# CYBERRAG X: Wiki 知识编译与索引
+# =====================================================================
+@router.post("/wiki/compile")
+def wiki_compile(req: WikiCompileRequest):
+    """知识编译: 文档分块 → 实体/关系/事实抽取 → 页面生成/更新。
+
+    同步 def(阻塞式 LLM 任务由线程池执行)。返回结构由 Java 持久化到 MySQL。
+    """
+    from app.wiki.compiler import compile_document
+
+    settings = get_settings()
+    llm = None
+    if req.use_llm and settings.wiki_compile_llm:
+        try:
+            from app.llm.factory import get_llm_provider
+
+            llm = get_llm_provider()
+        except Exception as e:
+            logger.warning("Wiki 编译 LLM 不可用, 使用纯规则模式: %s", str(e)[:120])
+    try:
+        result = compile_document(
+            knowledge_base_id=req.knowledge_base_id,
+            document_id=req.document_id,
+            document_name=req.document_name,
+            existing_pages=[p.model_dump(by_alias=True) for p in req.existing_pages],
+            llm=llm,
+            use_llm=llm is not None,
+        )
+        return {"code": 0, "message": "ok", "data": result.to_dict()}
+    except Exception as e:
+        logger.exception("Wiki 编译失败: doc=%s", req.document_id)
+        raise HTTPException(status_code=500, detail=f"知识编译失败: {str(e)[:200]}")
+
+
+@router.post("/wiki/index")
+def wiki_index_page(req: WikiPageIndexRequest):
+    """Wiki 页面向量索引维护(创建/更新后调用, 幂等)。"""
+    from app.wiki.searcher import get_wiki_searcher
+
+    get_wiki_searcher().index_page(
+        req.knowledge_base_id, req.page_id, req.title, req.summary, req.content_md
+    )
+    return {"code": 0, "message": "ok", "data": None}
+
+
+@router.post("/wiki/remove")
+def wiki_remove_page(req: WikiPageRemoveRequest):
+    """Wiki 页面索引删除(页面删除后调用)。"""
+    from app.wiki.searcher import get_wiki_searcher
+
+    get_wiki_searcher().remove_page(req.knowledge_base_id, req.page_id)
+    return {"code": 0, "message": "ok", "data": None}
+
+
+@router.post("/wiki/search")
+def wiki_search(req: WikiSearchRequest):
+    """Wiki 语义检索(调试/前端页面搜索)。"""
+    from app.wiki.searcher import get_wiki_searcher
+
+    hits = get_wiki_searcher().search(
+        req.knowledge_base_ids, req.query, top_k=min(req.top_k, 10)
+    )
+    return {"code": 0, "message": "ok", "data": {"query": req.query, "hits": hits}}
+
+
+# =====================================================================
+# CYBERRAG X: Agentic RAG 研究工作流(SSE)
+# =====================================================================
+@router.post("/agent/research/stream")
+def agent_research_stream(req: AgentResearchRequest):
+    """Agent 研究工作流(SSE 流式)。
+
+    事件格式(统一, 与任务书口径一致):
+      data: {"task_id", "event_type": "task_start|node_start|node_done|node_error|
+              delta|citation_warning|task_done|task_failed|task_cancelled",
+             "node_name", "status", "timestamp", "duration_ms", "summary", "error", "data"}
+    task_done 事件的 data.result 携带完整结果(答案/引用/Trace/计划/节点序列)。
+    """
+    from app.agent.orchestrator import AgentOrchestrator
+
+    settings = get_settings()
+    orchestrator = AgentOrchestrator(mode=req.mode)
+    params = RagParams(wiki=req.wiki, graph=req.graph, top_k=5)
+    history = [ChatHistoryItem(role=h.role, content=h.content) for h in req.history]
+
+    def sse_gen():
+        try:
+            for event in orchestrator.run(
+                req.task_id, req.question, req.knowledge_base_ids, params, history
+            ):
+                yield f"data: {json.dumps(event, ensure_ascii=False, default=str)}\n\n"
+        except Exception as e:
+            logger.exception("Agent SSE 流异常")
+            yield f"data: {json.dumps({'task_id': req.task_id, 'event_type': 'task_failed', 'status': 'error', 'error': str(e)[:200]}, ensure_ascii=False)}\n\n"
+
+    return StreamingResponse(
+        sse_gen(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "X-Accel-Buffering": "no",
+            "Connection": "keep-alive",
+        },
     )
